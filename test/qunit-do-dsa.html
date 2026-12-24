@@ -140,6 +140,129 @@ test("setPublicHex rejects invalid domain parameter g=1", function() {
   ok(f, "invalid dsa public key rejected");
 });
 
+test("setPrivate rejects g=1 and y=1 key (universal signature forgery)", function() {
+  // with g=1 and y=1, v = (g^u1 * y^u2 mod p) mod q is always 1,
+  // so the signature (r, s) = (1, 1) would verify for any message.
+  var sHashHex = KJUR.crypto.Util.hashString("forged message", "sha1");
+  var hForgedSig = "3006020101020101";
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  var forged = false;
+  try {
+    dsa.setPrivate(p, q, BigInteger.ONE, BigInteger.ONE, x);
+    forged = dsa.verifyWithMessageHash(sHashHex, hForgedSig);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "invalid dsa private key rejected");
+  equal(forged, false, "forged signature not accepted");
+});
+
+test("setPrivate rejects invalid domain parameter g=1 without y", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.setPrivate(p, q, BigInteger.ONE, null, x);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "g=1 rejected");
+  equal(dsa.isPrivate, false, "key not set");
+});
+
+test("setPrivate rejects invalid public key y=1", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.setPrivate(p, q, g, BigInteger.ONE, x);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "y=1 rejected");
+});
+
+test("setPrivate rejects g which is not of order q", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.setPrivate(p, q, new BigInteger("2", 10), null, x);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "g^q mod p != 1 rejected");
+});
+
+test("setPrivate rejects missing domain parameter", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.setPrivate(p, q, null, y, x);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "g=null rejected");
+});
+
+test("setPrivate accepts valid key with and without y", function() {
+  var dsa1 = new KJUR.crypto.DSA();
+  dsa1.setPrivate(p, q, g, y, x);
+  equal(dsa1.isPrivate, true, "with y");
+  var dsa2 = new KJUR.crypto.DSA();
+  dsa2.setPrivate(p, q, g, null, x);
+  equal(dsa2.isPrivate, true, "without y");
+  equal(dsa2.y, null, "y is null");
+});
+
+test("setPrivateHex rejects invalid domain parameter g=1 and y=1", function() {
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.setPrivateHex("17", "0b", "01", "01", "03");
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "invalid dsa private key rejected");
+});
+
+test("readPKCS5PrvKeyHex rejects g=1 and y=1 key", function() {
+  var h = KJUR.asn1.ASN1Util.jsonToASN1HEX({seq: [
+    {"int": 0},
+    {"int": {bigint: p}},
+    {"int": {bigint: q}},
+    {"int": 1},
+    {"int": 1},
+    {"int": {bigint: x}}
+  ]});
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.readPKCS5PrvKeyHex(h);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "invalid PKCS#5 dsa private key rejected");
+});
+
+test("readPKCS8PrvKeyHex rejects g=1 key", function() {
+  var _ASN1Util = KJUR.asn1.ASN1Util;
+  var h = _ASN1Util.jsonToASN1HEX({seq: [
+    {"int": 0},
+    {seq: [
+      {oid: {oid: "1.2.840.10040.4.1"}},
+      {seq: [{"int": {bigint: p}}, {"int": {bigint: q}}, {"int": 1}]}
+    ]},
+    {octstr: {hex: _ASN1Util.jsonToASN1HEX({"int": {bigint: x}})}}
+  ]});
+  var dsa = new KJUR.crypto.DSA();
+  var errMsg = null;
+  try {
+    dsa.readPKCS8PrvKeyHex(h);
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "invalid PKCS#8 dsa private key rejected");
+});
+
 test("signWithMessageHash retries when s is zero", function() {
   var pSmall = new BigInteger("17", 16);
   var qSmall = new BigInteger("0b", 16);

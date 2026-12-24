@@ -242,6 +242,47 @@ test("KEYUTIL.getKey(D1CERTHEX, null, x509pub) d1.self.cer.der", function() {
   equal(y.compareTo(key.y), 0, "Y not null");
 });
 
+test("KEYUTIL.getKey rejects DSA private key with g=1 and y=1", function() {
+  var hInvalidP5 = KJUR.asn1.ASN1Util.jsonToASN1HEX({seq: [
+    {"int": 0},
+    {"int": {bigint: p}},
+    {"int": {bigint: q}},
+    {"int": 1},
+    {"int": 1},
+    {"int": {bigint: x}}
+  ]});
+  var _getErr = function(f) {
+    try {
+      f();
+    } catch (ex) {
+      return ex.message;
+    }
+    return null;
+  };
+
+  equal(_getErr(function() {
+    KEYUTIL.getKey({p: p, q: q, g: BigInteger.ONE, y: BigInteger.ONE, x: x});
+  }), "invalid DSA public key", "bare DSA private key parameters");
+
+  equal(_getErr(function() {
+    KEYUTIL.getKey(hInvalidP5, null, "pkcs5prv");
+  }), "invalid DSA public key", "PKCS#5 plain DSA private key hex");
+
+  equal(_getErr(function() {
+    KEYUTIL.getKey(hextopem(hInvalidP5, "DSA PRIVATE KEY"));
+  }), "invalid DSA public key", "PKCS#5 plain DSA private key PEM");
+});
+
+test("KEYUTIL.getKey rejects DSA public key with g=1 and y=1", function() {
+  var errMsg = null;
+  try {
+    KEYUTIL.getKey({p: p, q: q, g: BigInteger.ONE, y: BigInteger.ONE});
+  } catch (ex) {
+    errMsg = ex.message;
+  }
+  equal(errMsg, "invalid DSA public key", "bare DSA public key parameters");
+});
+
 });
 -->
 </script>

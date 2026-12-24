@@ -1131,6 +1131,47 @@ test("CMSUtil.verifySignedData", function() {
   //deepEqual(result, "", "result");
 });
 
+test("CMSUtil.verifySignedData empty signerInfos is not valid", function() {
+  // ContentInfo(SignedData) with eContent "aaa" and an empty signerInfos SET
+  var hCMS =
+    "302a" +
+      "06092a864886f70d010702" +
+      "a01d" +
+        "301b" +
+          "020101" +                         // version
+          "3100" +                           // digestAlgorithms
+          "3012" +                           // encapContentInfo
+            "06092a864886f70d010701" +
+            "a005" + "0403616161" +
+          "3100";                            // signerInfos (empty)
+  var result = KJUR.asn1.cms.CMSUtil.verifySignedData({cms: hCMS});
+  equal(result.parse.cmsType, "signedData", "cmsType");
+  equal(result.parse.econtent, "616161", "econtent");
+  equal(result.parse.signerInfos.length, 0, "no signerInfo");
+  equal(result.isValid, false, "isValid must be false without signerInfo");
+});
+
+test("CMSUtil.verifySignedData empty signerInfos with certificate is not valid", function() {
+  // attacker supplied content with a genuine certificate but no signature
+  var sd = KJUR.asn1.cms.CMSUtil.newSignedData({
+    version: 1,
+    hashalgs: [],
+    econtent: {
+      type: "data",
+      content: {str: "forged content"}
+    },
+    certs: [sZ4_CERPEM],
+    sinfos: []
+  });
+  var hCMS = sd.getContentInfoEncodedHex();
+  var result = KJUR.asn1.cms.CMSUtil.verifySignedData({cms: hCMS});
+  equal(result.parse.cmsType, "signedData", "cmsType");
+  equal(result.parse.econtent, utf8tohex("forged content"), "econtent");
+  ok(result.parse.certsIdx !== undefined, "certificates present");
+  equal(result.parse.signerInfos.length, 0, "no signerInfo");
+  equal(result.isValid, false, "isValid must be false without signerInfo");
+});
+
 test("CMSParser.getAttribute signingCertificate", function() {
 var parser = new KJUR.asn1.cms.CMSParser();
 
