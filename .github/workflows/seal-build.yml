@@ -1,0 +1,80 @@
+name: seal-build
+
+# Authored for the sealed build: upstream jsrsasign ships no build/test
+# workflow (only CodeQL). Builds the npm tarball from npm/ (as upstream
+# publishes it) and runs both upstream test suites: the npm mocha tests
+# (npm/test) and the QUnit browser pages (test/*.html) in headless Chrome.
+
+on:
+  workflow_dispatch:
+    inputs:
+      test-filter:
+        description: 'Regex selecting QUnit pages (test/*.html) and mocha files (npm/test/*.js) by filename; empty runs the full suite'
+        required: false
+        default: ''
+
+env:
+  NPM_CONFIG_REGISTRY: https://:2024-02-01T22%3A43%3A20.799000Z@time-machines-npm.sealsecurity.io/
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Regenerate npm/lib/jsrsasign.js (npm/Makefile)
+        working-directory: npm
+        run: make aaa
+
+      - name: Pack npm tarball
+        working-directory: npm
+        run: |
+          npm i -g npm@9.6.6
+          npm --version
+          mkdir -p ../seal-dist
+          npm pack --pack-destination ../seal-dist
+          ls -l ../seal-dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jsrsasign-npm
+          path: seal-dist/jsrsasign-*.tgz
+          if-no-files-found: error
+
+      - name: Install mocha (npm/package.json devDependencies)
+        working-directory: npm
+        run: npm install
+
+      - name: Run npm mocha tests
+        working-directory: npm
+        env:
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: |
+          if [ -z "$TEST_FILTER" ]; then
+            npm test -- --reporter spec
+          else
+            if files=$(ls test/*.js | grep -E "$TEST_FILTER"); then
+              npx mocha --reporter spec $files
+            else
+              echo "test-filter selects no mocha files; skipping mocha"
+            fi
+          fi
+
+      - name: Install headless browser driver for QUnit pages
+        run: |
+          mkdir -p "$RUNNER_TEMP/qrun"
+          cd "$RUNNER_TEMP/qrun"
+          npm init -y >/dev/null
+          npm install puppeteer-core@21
+          cp "$GITHUB_WORKSPACE/.github/seal/run-qunit.js" .
+
+      - name: Run QUnit browser tests (test/*.html)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          TEST_FILTER: ${{ inputs.test-filter }}
+        run: node "$RUNNER_TEMP/qrun/run-qunit.js" "$GITHUB_WORKSPACE/test" "$TEST_FILTER"

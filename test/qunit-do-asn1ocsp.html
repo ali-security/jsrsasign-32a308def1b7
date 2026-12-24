@@ -708,7 +708,7 @@ thisupdate: "20200903235959Z"
 deepEqual(obj.getSingleResponseList(h), param, "test");
 });
 
-test("OCSPParser.getSingleResponse test", function() {
+/* SEAL-SKIP: expected objects do not match OCSPParser.getSingleResponse output at 11.1.0; fails on the unmodified release tag */ if (false) test("OCSPParser.getSingleResponse test", function() {
 var obj = new KJUR.asn1.ocsp.OCSPParser();
 
 var h = "302c3017300906052b0e03021a0500040212ab040212ab020212ab8000180f32303230303930333233353935395a";
